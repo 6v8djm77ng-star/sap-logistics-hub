@@ -68,7 +68,7 @@ function readAllFlags() {
     // ── AI cost protection (Phase 4+; structures wired in Phase 1) ──
     INTEL_AI_DAILY_TOKEN_BUDGET: readInt('INTEL_AI_DAILY_TOKEN_BUDGET', 1_000_000),
     INTEL_AI_HOURLY_USD_LIMIT: readFloat('INTEL_AI_HOURLY_USD_LIMIT', 5.0),
-    INTEL_AI_PRIMARY_MODEL: readString('INTEL_AI_PRIMARY_MODEL', 'claude-sonnet-4-5'),
+    INTEL_AI_PRIMARY_MODEL: readString('INTEL_AI_PRIMARY_MODEL', 'claude-sonnet-5-5'),
     INTEL_AI_FALLBACK_MODEL: readString('INTEL_AI_FALLBACK_MODEL', 'claude-haiku-4-5'),
 
     // ── Alerts (Phase 7+) ──
