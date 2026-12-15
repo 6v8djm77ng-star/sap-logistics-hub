@@ -20,6 +20,8 @@ import * as store from './store.js';
 
 // Pricing per million tokens (USD). Update when models / prices change.
 const PRICING = {
+  // TODO(verify): Sonnet 5.5 list price not confirmed here; unknown models fall to `default`
+  // (3/15), which over-estimates rather than under-estimates cost.
   'claude-sonnet-4-5':   { in: 3.00, out: 15.00 },
   'claude-opus-4-5':     { in: 15.00, out: 75.00 },
   'claude-haiku-4-5':    { in: 1.00, out: 5.00 },
@@ -94,20 +96,33 @@ export async function runAgent({
   let toolCallCount = 0;
   let finalOutput = null;
 
+  // Sonnet 5.5 rejects forced tool_choice ({type:'tool'|'any'}) and non-default
+  // temperature with a 400. We therefore keep tool_choice 'auto' and, instead of
+  // forcing, append an explicit instruction asking the model to call submitTool.
+  // Messages stay append-only (required for preserved thinking blocks).
+  const submitNudge = submitTool
+    ? `Stop calling data tools. Call the \`${submitTool.name}\` tool now with your final answer.`
+    : null;
+  let nudgesLeft = 2;
+
   try {
-    for (let step = 0; step < env.AGENT_MAX_TOOL_CALLS + 2; step++) {
-      // After we've used some tool calls, force the model to commit by requiring submitTool.
-      const forceSubmit = !!submitTool && toolCallCount >= 1 && step >= env.AGENT_MAX_TOOL_CALLS;
+    for (let step = 0; step < env.AGENT_MAX_TOOL_CALLS + 4; step++) {
+      // Near the tool budget, ask the model to commit (replaces the old forced tool_choice).
+      const askSubmit = !!submitTool && toolCallCount >= 1 && step >= env.AGENT_MAX_TOOL_CALLS;
+      if (askSubmit && nudgesLeft > 0) {
+        const last = messages[messages.length - 1];
+        if (last.role === 'user' && Array.isArray(last.content)) {
+          last.content.push({ type: 'text', text: submitNudge });
+          nudgesLeft--;
+        }
+      }
 
       const response = await client().messages.create({
         model: useModel,
         max_tokens: env.AGENT_MAX_TOKENS_OUT,
         system: systemPrompt,
         tools: allTools,
-        ...(forceSubmit
-          ? { tool_choice: { type: 'tool', name: submitTool.name } }
-          : { tool_choice: { type: 'auto' } }),
-        temperature: 0.2,
+        tool_choice: { type: 'auto' },
         messages,
       });
 
@@ -123,6 +138,15 @@ export async function runAgent({
         // No more tool calls — model returned a text response without finalizing.
         // If we required a submit tool, this is a failure mode — surface it.
         if (submitTool) {
+          if (response.stop_reason === 'max_tokens') {
+            throw new Error(`Model hit max_tokens (${env.AGENT_MAX_TOKENS_OUT}) before invoking submit tool`);
+          }
+          // Without forced tool_choice the model may answer in text. Nudge once or twice.
+          if (nudgesLeft > 0) {
+            messages.push({ role: 'user', content: submitNudge });
+            nudgesLeft--;
+            continue;
+          }
           throw new Error('Model stopped without invoking submit tool');
         }
         break;

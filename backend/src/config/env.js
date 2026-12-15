@@ -93,9 +93,9 @@ const envSchema = z.object({
 
   // Agents (LLM) - OPTIONAL. If missing, /api/agents endpoints return 503.
   ANTHROPIC_API_KEY: z.string().optional(),
-  ANTHROPIC_MODEL: z.string().default('claude-sonnet-4-5'),
+  ANTHROPIC_MODEL: z.string().default('claude-sonnet-5-5'), // sonnet-4-5 retired 2026-11-30
   AGENT_MAX_TOOL_CALLS: z.coerce.number().default(8),
-  AGENT_MAX_TOKENS_OUT: z.coerce.number().default(4096),
+  AGENT_MAX_TOKENS_OUT: z.coerce.number().default(16000), // headroom for adaptive thinking (Sonnet 5.5)
   CEO_BRIEF_CRON: z.string().default('0 7 * * *'),
   CEO_BRIEF_SCHEDULE_ENABLED: z.coerce.boolean().default(false),
 
